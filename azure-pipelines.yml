@@ -1,0 +1,87 @@
+trigger:
+- main
+
+variables:
+  workingDir: '$(System.DefaultWorkingDirectory)/parent'
+
+pool:
+  name: Default
+
+stages:
+  - stage: Build
+    displayName: Build Stage
+    jobs:
+      - job: TerraformSetup
+        displayName: Terraform Setup
+        steps:
+          - checkout: self
+
+          - task: TerraformInstaller@1
+            displayName: Install Terraform
+            inputs:
+              terraformVersion: 'latest'
+
+      - job: TerraformInitValidate
+        displayName: Terraform Init + Validate
+        dependsOn: TerraformSetup
+        steps:
+          - task: TerraformTask@5
+            displayName: Terraform init
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(workingDir)'
+              backendServiceArm: 'sunday25aug'
+              backendAzureRmOverrideSubscriptionID: 'e8e67e49-af5a-4a37-abc9-4599917aee83'
+              backendAzureRmResourceGroupName: 'sunday25augrg'
+              backendAzureRmStorageAccountName: 'sunday25augstg'
+              backendAzureRmContainerName: 'sunday25augcntr'
+              backendAzureRmKey: 'bastionterraform.tfstate'
+
+          - task: TerraformTask@5
+            displayName: Terraform validate
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: '$(workingDir)'
+
+  - stage: ManualValidationApply
+    displayName: Manual Validation & Apply Stage
+    dependsOn: Build
+    jobs:
+      - job: ManualValidation
+        pool: server
+        displayName: Manual Validation
+        steps:
+          - task: ManualValidation@1
+            inputs:
+              notifyUsers: 'sohitg89@gmail.com'
+              approvers: 'sohitg89@gmail.com'
+              instructions: 'Approve to apply Terraform changes'
+
+      - job: TerraformApply
+        displayName: Terraform Apply
+        dependsOn: ManualValidation
+        steps:
+          - task: TerraformTask@5
+            displayName: Terraform init (apply stage)
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(workingDir)'
+              backendServiceArm: 'sunday25aug'
+              backendAzureRmOverrideSubscriptionID: 'e8e67e49-af5a-4a37-abc9-4599917aee83'
+              backendAzureRmResourceGroupName: 'sunday25augrg'
+              backendAzureRmStorageAccountName: 'sunday25augstg'
+              backendAzureRmContainerName: 'sunday25augcntr'
+              backendAzureRmKey: 'bastionterraform.tfstate'
+
+          - task: TerraformTask@5
+            displayName: Terraform apply
+            inputs:
+              provider: 'azurerm'
+              command: 'apply'
+              workingDirectory: '$(workingDir)'
+              commandOptions: '-auto-approve'
+              environmentServiceNameAzureRM: 'sunday25aug'
+              environmentAzureRmOverrideSubscriptionID: 'e8e67e49-af5a-4a37-abc9-4599917aee83'
